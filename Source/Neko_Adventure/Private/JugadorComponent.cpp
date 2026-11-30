@@ -16,6 +16,31 @@ UJugadorComponent::UJugadorComponent()
 
 	// Combo de 3 golpes; el daño sube en cada golpe
 	MultiplicadoresCombo = { 1.0f, 1.25f, 1.5f };
+
+	// NUEVO: zarpazos del gato humanoide (yaw positivo = derecha, negativo = izquierda)
+	auto CrearArco = [](float AnguloInicio, float AnguloFin, float DesplazamientoLateral)
+		{
+			FArcoZarpazo Arco;
+			Arco.AnguloInicio = AnguloInicio;
+			Arco.AnguloFin = AnguloFin;
+			Arco.DesplazamientoLateral = DesplazamientoLateral;
+			return Arco;
+		};
+
+	// Golpe 1: pata izquierda, de izquierda a derecha
+	FPasoZarpazo Golpe1;
+	Golpe1.Arcos.Add(CrearArco(-80.f, 80.f, -20.f));
+
+	// Golpe 2: pata derecha, de derecha a izquierda
+	FPasoZarpazo Golpe2;
+	Golpe2.Arcos.Add(CrearArco(80.f, -80.f, 20.f));
+
+	// Golpe 3: las dos patas a la vez, cruzándose
+	FPasoZarpazo Golpe3;
+	Golpe3.Arcos.Add(CrearArco(-80.f, 80.f, -20.f));
+	Golpe3.Arcos.Add(CrearArco(80.f, -80.f, 20.f));
+
+	PasosZarpazo = { Golpe1, Golpe2, Golpe3 };
 }
 
 void UJugadorComponent::BeginPlay()
@@ -119,18 +144,38 @@ bool UJugadorComponent::IntentarAtacar()
 	return true;
 }
 
+// CAMBIADO: ya no es una esfera recta; lanza los zarpazos (arcos) del paso actual del combo
 int32 UJugadorComponent::AplicarGolpe()
+{
+	// Un mismo actor solo recibe daño una vez por golpe, aunque lo alcancen las dos patas
+	TSet<AActor*> Golpeados;
+
+	const int32 Indice = PasoCombo - 1;
+	if (PasosZarpazo.IsValidIndex(Indice))
+	{
+		for (const FArcoZarpazo& Arco : PasosZarpazo[Indice].Arcos)
+		{
+			BarrerArco(Arco, Golpeados);
+		}
+	}
+
+	return Golpeados.Num();
+}
+
+// NUEVO: un zarpazo. Recorre un arco delante del jugador con varios barridos de esfera seguidos
+void UJugadorComponent::BarrerArco(const FArcoZarpazo& Arco, TSet<AActor*>& Golpeados)
 {
 	AActor* Propietario = GetOwner();
 	UWorld* Mundo = GetWorld();
 	if (!Propietario || !Mundo)
 	{
-		return 0;
+		return;
 	}
 
-	// La esfera va desde el jugador hasta AlcanceAtaque cm hacia delante
-	const FVector Inicio = Propietario->GetActorLocation();
-	const FVector Fin = Inicio + Propietario->GetActorForwardVector() * AlcanceAtaque;
+	// El arco gira alrededor del hombro de la pata que ataca
+	const FVector Origen = Propietario->GetActorLocation() + Propietario->GetActorRightVector() * Arco.DesplazamientoLateral;
+	const FVector Delante = Propietario->GetActorForwardVector();
+	const FVector Arriba = FVector::UpVector;
 
 	// Ignora al propio jugador
 	FCollisionQueryParams Parametros(SCENE_QUERY_STAT(GolpeJugador), false, Propietario);
@@ -139,37 +184,50 @@ int32 UJugadorComponent::AplicarGolpe()
 	FCollisionObjectQueryParams TiposObjeto;
 	TiposObjeto.AddObjectTypesToQuery(ECC_Pawn);
 
-	TArray<FHitResult> Impactos;
-	Mundo->SweepMultiByObjectType(Impactos, Inicio, Fin, FQuat::Identity, TiposObjeto, FCollisionShape::MakeSphere(RadioGolpe), Parametros);
-
 	const APawn* PawnPropietario = Cast<APawn>(Propietario);
 	AController* Controlador = PawnPropietario ? PawnPropietario->GetController() : nullptr;
 
-	// Un mismo actor puede salir varias veces (varios componentes): lo golpeamos solo una vez
-	TSet<AActor*> Golpeados;
-	for (const FHitResult& Impacto : Impactos)
+	const int32 Tramos = FMath::Max(1, MuestrasArco);
+	FVector PuntoAnterior = FVector::ZeroVector;
+
+	for (int32 i = 0; i <= Tramos; ++i)
 	{
-		AActor* Actor = Impacto.GetActor();
-		if (!Actor || Actor == Propietario || Golpeados.Contains(Actor))
+		const float Alpha = static_cast<float>(i) / static_cast<float>(Tramos);
+		const float Angulo = FMath::Lerp(Arco.AnguloInicio, Arco.AnguloFin, Alpha);
+
+		// Punto del arco: "delante" girado Angulo grados alrededor del eje vertical
+		const FVector Punto = Origen + Delante.RotateAngleAxis(Angulo, Arriba) * AlcanceAtaque;
+
+		if (i > 0)
 		{
-			continue;
+			TArray<FHitResult> Impactos;
+			Mundo->SweepMultiByObjectType(Impactos, PuntoAnterior, Punto, FQuat::Identity, TiposObjeto, FCollisionShape::MakeSphere(RadioGolpe), Parametros);
+
+			// Un mismo actor puede salir varias veces (varios componentes o varios tramos): lo golpeamos solo una vez
+			for (const FHitResult& Impacto : Impactos)
+			{
+				AActor* Actor = Impacto.GetActor();
+				if (!Actor || Actor == Propietario || Golpeados.Contains(Actor))
+				{
+					continue;
+				}
+				Golpeados.Add(Actor);
+
+				// Usa el daño del paso actual del combo
+				UGameplayStatics::ApplyDamage(Actor, static_cast<float>(DanioAtaqueActual), Controlador, Propietario, nullptr);
+				UE_LOG(LogTemp, Log, TEXT("El jugador golpeó a %s con %d de daño"), *Actor->GetName(), DanioAtaqueActual);
+			}
+
+			if (bMostrarGolpe)
+			{
+				const FColor Color = Golpeados.Num() > 0 ? FColor::Red : FColor::Yellow;
+				DrawDebugLine(Mundo, PuntoAnterior, Punto, Color, false, 1.f, 0, 3.f);
+				DrawDebugSphere(Mundo, Punto, RadioGolpe, 8, FColor::Cyan, false, 1.f);
+			}
 		}
-		Golpeados.Add(Actor);
 
-		// Usa el daño del paso actual del combo
-		UGameplayStatics::ApplyDamage(Actor, static_cast<float>(DanioAtaqueActual), Controlador, Propietario, nullptr);
-		UE_LOG(LogTemp, Log, TEXT("El jugador golpeó a %s con %d de daño"), *Actor->GetName(), DanioAtaqueActual);
+		PuntoAnterior = Punto;
 	}
-
-	if (bMostrarGolpe)
-	{
-		const FColor Color = Golpeados.Num() > 0 ? FColor::Red : FColor::Yellow;
-		DrawDebugSphere(Mundo, Inicio, RadioGolpe, 12, Color, false, 1.f);
-		DrawDebugSphere(Mundo, Fin, RadioGolpe, 12, Color, false, 1.f);
-		DrawDebugLine(Mundo, Inicio, Fin, Color, false, 1.f);
-	}
-
-	return Golpeados.Num();
 }
 
 // NUEVO: equivale a la función "Dash" del Blueprint de Eneko
