@@ -22,6 +22,36 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnJugadorAtaque, int32, PasoCombo,
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnJugadorDash); // NUEVO
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnJugadorFinDash); // NUEVO
 
+// NUEVO: un zarpazo = un arco que dibuja una pata delante del jugador
+USTRUCT(BlueprintType)
+struct FArcoZarpazo
+{
+	GENERATED_BODY()
+
+	// Ángulo (grados respecto a "delante") donde empieza el zarpazo. Negativo = izquierda
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Zarpazo")
+	float AnguloInicio = -80.f;
+
+	// Ángulo donde termina el zarpazo. Positivo = derecha
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Zarpazo")
+	float AnguloFin = 80.f;
+
+	// Desde dónde sale la pata (cm). Negativo = lado izquierdo, positivo = lado derecho
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Zarpazo", meta = (Units = "cm"))
+	float DesplazamientoLateral = 0.f;
+};
+
+// NUEVO: lo que hace un golpe del combo (una o varias patas a la vez)
+USTRUCT(BlueprintType)
+struct FPasoZarpazo
+{
+	GENERATED_BODY()
+
+	// Un arco por cada pata que ataca en este paso del combo
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Zarpazo")
+	TArray<FArcoZarpazo> Arcos;
+};
+
 UCLASS(ClassGroup = (Jugador), Blueprintable, meta = (BlueprintSpawnableComponent))
 class NEKO_ADVENTURE_API UJugadorComponent : public UActorComponent
 {
@@ -46,17 +76,25 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Jugador|Ataque", meta = (ClampMin = "0"))
 	int32 Danio = 25;
 
-	// Hasta dónde llega el golpe hacia delante
+	// CAMBIADO: radio del arco del zarpazo (distancia desde el hombro de la pata hasta la garra)
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Jugador|Ataque", meta = (ClampMin = "0.0", Units = "cm"))
 	float AlcanceAtaque = 150.f;
 
-	// Grosor del golpe (radio de la esfera que se lanza hacia delante)
+	// Grosor del golpe (radio de la esfera que recorre el arco)
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Jugador|Ataque", meta = (ClampMin = "0.0", Units = "cm"))
 	float RadioGolpe = 60.f;
 
 	// Segundos de espera entre un ataque y el siguiente
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Jugador|Ataque", meta = (ClampMin = "0.0", Units = "s"))
 	float TiempoEntreAtaques = 0.6f;
+
+	// NUEVO: zarpazos de cada golpe del combo (un elemento por golpe, mismo orden que MultiplicadoresCombo)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Jugador|Ataque") // NUEVO
+		TArray<FPasoZarpazo> PasosZarpazo; // NUEVO
+
+	// NUEVO: cuántos tramos rectos forman cada arco (más = curva más suave)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Jugador|Ataque", meta = (ClampMin = "1")) // NUEVO
+		int32 MuestrasArco = 6; // NUEVO
 
 	// ---------- Combo ----------
 
@@ -121,6 +159,7 @@ public:
 	FOnJugadorMuerte OnMuerte;
 
 	// Se lanza en cada golpe: úsalo para elegir la animación según el paso del combo
+	// (1 = pata izquierda, 2 = pata derecha, 3 = las dos patas)
 	UPROPERTY(BlueprintAssignable, Category = "Jugador|Eventos")
 	FOnJugadorAtaque OnAtaque;
 
@@ -138,7 +177,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Jugador|Ataque")
 	bool IntentarAtacar();
 
-	// Lanza el golpe hacia delante y hace daño a los Pawns que toque. Devuelve cuántos golpeó.
+	// CAMBIADO: lanza los zarpazos (arcos) del golpe actual y hace daño a los Pawns que toquen. Devuelve cuántos golpeó.
 	UFUNCTION(BlueprintCallable, Category = "Jugador|Ataque")
 	int32 AplicarGolpe();
 
@@ -191,6 +230,9 @@ protected:
 
 private:
 	bool bMuerto = false;
+
+	// NUEVO: barre un arco (un zarpazo) y aplica daño a lo que toque; Golpeados evita dañar dos veces al mismo actor
+	void BarrerArco(const FArcoZarpazo& Arco, TSet<AActor*>& Golpeados); // NUEVO
 
 	// Momento (en segundos de juego) del último ataque
 	float TiempoUltimoAtaque = -1000.f;
