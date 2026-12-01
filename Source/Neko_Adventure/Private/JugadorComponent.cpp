@@ -180,9 +180,10 @@ void UJugadorComponent::BarrerArco(const FArcoZarpazo& Arco, TSet<AActor*>& Golp
 	// Ignora al propio jugador
 	FCollisionQueryParams Parametros(SCENE_QUERY_STAT(GolpeJugador), false, Propietario);
 
-	// Solo busca Pawns (personajes), no paredes ni suelo
+	// Busca Pawns (personajes) y objetos dinámicos (cajas destruibles), no paredes ni suelo
 	FCollisionObjectQueryParams TiposObjeto;
 	TiposObjeto.AddObjectTypesToQuery(ECC_Pawn);
+	TiposObjeto.AddObjectTypesToQuery(ECC_WorldDynamic); // NUEVO: para poder golpear los Destruibles (su caja es WorldDynamic)
 
 	const APawn* PawnPropietario = Cast<APawn>(Propietario);
 	AController* Controlador = PawnPropietario ? PawnPropietario->GetController() : nullptr;
@@ -379,6 +380,28 @@ void UJugadorComponent::RecibirDanio(int32 Cantidad)
 	{
 		Morir();
 	}
+}
+
+// NUEVO (curación): suma vida sin pasar de VidaMaxima. Devuelve cuánta vida se recuperó de verdad
+int32 UJugadorComponent::Curar(int32 Cantidad)
+{
+	// Un jugador muerto no se cura, y una cantidad 0 o negativa no hace nada
+	if (!EstaVivo() || Cantidad <= 0)
+	{
+		return 0;
+	}
+
+	const int32 VidaAntes = Vida;
+	Vida = FMath::Min(VidaMaxima, Vida + Cantidad);
+	const int32 Curado = Vida - VidaAntes;
+
+	if (Curado > 0)
+	{
+		UE_LOG(LogTemp, Log, TEXT("El jugador se curó %d. Vida actual: %d/%d"), Curado, Vida, VidaMaxima);
+		OnCurado.Broadcast(Curado, Vida);
+	}
+
+	return Curado;
 }
 
 void UJugadorComponent::Morir()

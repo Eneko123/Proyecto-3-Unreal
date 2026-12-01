@@ -20,16 +20,27 @@ UCLASS()
 class NEKO_ADVENTURE_API AInteractuables : public AActor
 {
 	GENERATED_BODY()
-	
-public:	
+
+public:
 	// Sets default values for this actor's properties
 	AInteractuables();
 
 	// Called every frame
 	virtual void Tick(float DeltaTime) override;
 
+	// NUEVO: recibe el daño (ApplyDamage del ataque del jugador). Solo lo usan los Destruibles
+	virtual float TakeDamage(float DamageAmount, struct FDamageEvent const& DamageEvent, AController* EventInstigator, AActor* DamageCauser) override;
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Interactuable")
 	ETipoInteractuable TipoSeleccionado;
+
+	// Oculta el actor, quita su colisión y lo marca como usado
+	UFUNCTION(BlueprintCallable, Category = "Interactuable")
+	void Consumir();
+
+	// true si este tipo desaparece al usarse (Curacion, Flores y Destruible)
+	UFUNCTION(BlueprintPure, Category = "Interactuable")
+	bool SeConsumeAlUsar() const;
 
 protected:
 	// Called when the game starts or when spawned
@@ -49,10 +60,17 @@ protected:
 	UPROPERTY()
 	UInteractuableComponent* CompActivo;
 
-private:	
+	// true cuando ya se ha consumido (evita que se ejecute dos veces)
+	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "Interactuable")
+	bool bUsado = false;
 
-	//componente editable de Boxcollider
-	UPROPERTY(EditAnywhere)
+private:
+
+	//componente editable de Boxcollider (visible y legible desde Blueprint)
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Interactuable", meta = (AllowPrivateAccess = "true"))
 	class UBoxComponent* TriggerBox;
+
+	// NUEVO: true si el actor es el jugador (tiene JugadorComponent)
+	bool EsJugador(const AActor* Actor) const;
 
 };
