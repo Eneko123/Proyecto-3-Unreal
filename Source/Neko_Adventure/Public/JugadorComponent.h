@@ -21,6 +21,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnJugadorAtaque, int32, PasoCombo,
 // NUEVO: avisan cuando empieza y cuando termina el dash
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnJugadorDash); // NUEVO
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnJugadorFinDash); // NUEVO
+// NUEVO (curación): avisa cuánto se curó y la vida que queda
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnJugadorCurado, int32, Cantidad, int32, VidaActual);
 
 // NUEVO: un zarpazo = un arco que dibuja una pata delante del jugador
 USTRUCT(BlueprintType)
@@ -171,6 +173,10 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Jugador|Eventos") // NUEVO
 		FOnJugadorFinDash OnFinDash; // NUEVO
 
+	// NUEVO (curación): se lanza cuando el jugador recupera vida (HUD, partículas, sonido...)
+	UPROPERTY(BlueprintAssignable, Category = "Jugador|Eventos")
+	FOnJugadorCurado OnCurado;
+
 	// ---------- Funciones ----------
 
 	// CAMBIADO: hace el siguiente golpe del combo si ya pasó TiempoEntreAtaques y no estás en dash. Devuelve true si atacó.
@@ -199,6 +205,10 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "Jugador|Vida")
 	virtual void RecibirDanio(int32 Cantidad);
+
+	// NUEVO (curación): suma vida sin pasar de VidaMaxima. Devuelve cuánta vida se recuperó de verdad
+	UFUNCTION(BlueprintCallable, Category = "Jugador|Vida")
+	int32 Curar(int32 Cantidad);
 
 	UFUNCTION(BlueprintCallable, Category = "Jugador|Vida")
 	virtual void Morir();
