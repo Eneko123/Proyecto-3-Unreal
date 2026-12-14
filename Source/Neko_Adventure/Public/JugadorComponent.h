@@ -12,6 +12,7 @@
 class ACharacter;
 class AController;
 class UDamageType;
+class APocionExplosiva;
 
 // Eventos para que el Blueprint del jugador reaccione (animaciones, HUD, sonidos...)
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnJugadorDanio, int32, Cantidad, int32, VidaRestante);
@@ -23,6 +24,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnJugadorDash); // NUEVO
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnJugadorFinDash); // NUEVO
 // NUEVO (curación): avisa cuánto se curó y la vida que queda
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnJugadorCurado, int32, Cantidad, int32, VidaActual);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnJugadorPocion, FVector, Destino);
 
 // NUEVO: un zarpazo = un arco que dibuja una pata delante del jugador
 USTRUCT(BlueprintType)
@@ -97,6 +99,9 @@ public:
 	// NUEVO: cuántos tramos rectos forman cada arco (más = curva más suave)
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Jugador|Ataque", meta = (ClampMin = "1")) // NUEVO
 		int32 MuestrasArco = 6; // NUEVO
+
+	UFUNCTION(BlueprintPure, Category = "Jugador|Ataque")
+	bool EstaAtacando() const;
 
 	// ---------- Combo ----------
 
@@ -224,6 +229,29 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Jugador")
 	ACharacter* GetPersonaje() const;
 
+	// ---------- Poción ---------- 
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Jugador|Pocion") 
+		TSubclassOf<APocionExplosiva> ClasePocion;
+
+	// Clase de tus enemigos. Si se deja vacía, apunta a cualquier Pawn que no sea el jugador
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Jugador|Pocion") 
+		TSubclassOf<AActor> ClaseEnemigo;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Jugador|Pocion", meta = (ClampMin = "0.0", Units = "cm"))
+		float AlcancePocion = 800.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Jugador|Pocion", meta = (ClampMin = "0.0", Units = "s")) 
+		float CooldownPocion = 2.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Jugador|Pocion") 
+		bool bLanzarPocionEnDash = true;
+
+	UPROPERTY(BlueprintAssignable, Category = "Jugador|Eventos") 
+		FOnJugadorPocion OnPocionLanzada;
+
+	UFUNCTION(BlueprintCallable, Category = "Jugador|Pocion")
+		bool LanzarPocion();
+
 protected:
 	virtual void BeginPlay() override;
 
@@ -256,4 +284,7 @@ private:
 	// NUEVO: timers del dash (equivalen a los "Set Timer by Event" del Blueprint)
 	FTimerHandle TimerFinDash; // NUEVO
 	FTimerHandle TimerCooldownDash; // NUEVO
+
+	AActor* BuscarEnemigoCercano() const; 
+	float TiempoUltimaPocion = -1000.f;   
 };

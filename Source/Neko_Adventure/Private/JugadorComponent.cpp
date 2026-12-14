@@ -8,6 +8,9 @@
 #include "Engine/World.h"
 #include "TimerManager.h" // NUEVO: para usar los timers del dash
 #include "DrawDebugHelpers.h"
+#include "PocionExplosiva.h"
+#include "GameFramework/Pawn.h"
+#include "Engine/OverlapResult.h"
 
 UJugadorComponent::UJugadorComponent()
 {
@@ -160,6 +163,12 @@ int32 UJugadorComponent::AplicarGolpe()
 	}
 
 	return Golpeados.Num();
+}
+
+bool UJugadorComponent::EstaAtacando() const
+{
+	const UWorld* Mundo = GetWorld();
+	return Mundo && (Mundo->GetTimeSeconds() - TiempoUltimoAtaque) < TiempoEntreAtaques;
 }
 
 // NUEVO: un zarpazo. Recorre un arco delante del jugador con varios barridos de esfera seguidos
@@ -431,4 +440,111 @@ void UJugadorComponent::Morir()
 		Personaje->GetCharacterMovement()->DisableMovement();
 		Personaje->DisableInput(Cast<APlayerController>(Personaje->GetController()));
 	}
+}
+
+// NUEVO: enemigo más cercano dentro de AlcancePocion (nullptr si no hay)
+AActor* UJugadorComponent::BuscarEnemigoCercano() const
+{
+	AActor* Propietario = GetOwner();
+	UWorld* Mundo = GetWorld();
+	if (!Propietario || !Mundo)
+	{
+		return nullptr;
+	}
+
+	FCollisionObjectQueryParams Tipos(ECC_Pawn);
+	FCollisionQueryParams Parametros(SCENE_QUERY_STAT(BuscarEnemigoPocion), false, Propietario);
+
+	TArray<FOverlapResult> Solapes;
+	Mundo->OverlapMultiByObjectType(Solapes, Propietario->GetActorLocation(), FQuat::Identity, Tipos, FCollisionShape::MakeSphere(AlcancePocion), Parametros);
+
+	AActor* Mejor = nullptr;
+	float MejorDistancia = TNumericLimits<float>::Max();
+	for (const FOverlapResult& Solape : Solapes)
+	{
+		APawn* Pawn = Cast<APawn>(Solape.GetActor());
+		if (!Pawn || Pawn == Propietario || Pawn->IsPlayerControlled())
+		{
+			continue;
+		}
+		if (ClaseEnemigo && !Pawn->IsA(ClaseEnemigo))
+		{
+			continue;
+		}
+
+		const float Distancia = FVector::DistSquared(Propietario->GetActorLocation(), Pawn->GetActorLocation());
+		if (Distancia < MejorDistancia)
+		{
+			MejorDistancia = Distancia;
+			Mejor = Pawn;
+		}
+	}
+	return Mejor;
+}
+
+// NUEVO: lanza la poción al enemigo más cercano o, si no hay, al límite de alcance hacia donde mira
+bool UJugadorComponent::LanzarPocion()
+{
+	AActor* Propietario = GetOwner();
+	UWorld* Mundo = GetWorld();
+	if (!EstaVivo() || !ClasePocion || !Propietario || !Mundo)
+	{
+		return false;
+	}
+
+	if (bHaciendoDash || EstaAtacando())
+	{
+		return false;
+	}
+	if (const ACharacter* Personaje = GetPersonaje())
+	{
+		if (const UCharacterMovementComponent* Movimiento = Personaje->GetCharacterMovement())
+		{
+			if (Movimiento->IsFalling())
+			{
+				return false;
+			}
+		}
+	}
+
+	const float Ahora = Mundo->GetTimeSeconds();
+	if (Ahora - TiempoUltimaPocion < CooldownPocion)
+	{
+		return false;
+	}
+
+	const FVector Delante = Propietario->GetActorForwardVector();
+	const FVector Origen = Propietario->GetActorLocation() + Delante * 60.f + FVector(0.f, 0.f, 50.f);
+
+	FVector Destino;
+	if (const AActor* Enemigo = BuscarEnemigoCercano())
+	{
+		Destino = Enemigo->GetActorLocation();
+	}
+	else
+	{
+		// Sin enemigos: al límite del alcance, pegada al suelo
+		const FVector Punto = Propietario->GetActorLocation() + Delante * AlcancePocion;
+		FHitResult Suelo;
+		FCollisionQueryParams Parametros(SCENE_QUERY_STAT(SueloPocion), false, Propietario);
+		Destino = Mundo->LineTraceSingleByChannel(Suelo, Punto + FVector(0.f, 0.f, 500.f), Punto - FVector(0.f, 0.f, 1000.f), ECC_Visibility, Parametros)
+			? Suelo.ImpactPoint + FVector(0.f, 0.f, 20.f)
+			: Punto;
+	}
+
+	FActorSpawnParameters Params;
+	Params.Owner = Propietario;
+	Params.Instigator = Cast<APawn>(Propietario);
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+
+	APocionExplosiva* Pocion = Mundo->SpawnActor<APocionExplosiva>(ClasePocion, Origen, FRotator::ZeroRotator, Params);
+	if (!Pocion)
+	{
+		return false;
+	}
+
+	Pocion->Lanzar(Destino, Propietario, ClaseEnemigo);
+	TiempoUltimaPocion = Ahora;
+	OnPocionLanzada.Broadcast(Destino);
+	return true;
 }
