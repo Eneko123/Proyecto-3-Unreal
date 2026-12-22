@@ -41,6 +41,20 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Enemigo|Stats", meta = (ClampMin = "0.0", Units = "CentimetersPerSecond"))
 	float VelocidadMovimiento = 300.f;
 
+	// ---------- Puntos y guardado ----------
+
+// Puntos que da al ser derrotado
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Enemigo|Puntos", meta = (ClampMin = "0"))
+	int32 PuntosAlMorir = 100;
+
+	// ID único para el guardado. Opcional: si lo dejas vacío se genera solo (nombre del nivel + nombre del actor)
+	UPROPERTY(EditInstanceOnly, BlueprintReadWrite, Category = "Enemigo|Puntos")
+	FName IDEnemigo;
+
+	// Devuelve el ID de este enemigo (el escrito a mano o el generado)
+	UFUNCTION(BlueprintPure, Category = "Enemigo|Puntos")
+	FName GetIDEnemigo() const;
+
 	// ---------- Ataque ----------
 
 	// Distancia a la que el enemigo puede golpear al jugador

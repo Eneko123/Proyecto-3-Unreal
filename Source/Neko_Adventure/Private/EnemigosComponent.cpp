@@ -78,6 +78,18 @@ void UEnemigosComponent::ActualizarVelocidad()
 	}
 }
 
+FName UEnemigosComponent::GetIDEnemigo() const
+{
+	if (!IDEnemigo.IsNone())
+	{
+		return IDEnemigo;
+	}
+
+	// ID automático: "NombreNivel_NombreActor". El nombre de un actor colocado en el nivel no cambia entre sesiones
+	const FString Nivel = UGameplayStatics::GetCurrentLevelName(this, true);
+	return FName(*FString::Printf(TEXT("%s_%s"), *Nivel, *GetNameSafe(GetOwner())));
+}
+
 bool UEnemigosComponent::JugadorDentroDe(float Radio) const
 {
 	const AActor* Propietario = GetOwner();
