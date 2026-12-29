@@ -252,6 +252,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Jugador|Pocion")
 		bool LanzarPocion();
 
+		// Teletransporta al jugador (checkpoint, caída al vacío...) y le quita la inercia. No hace nada si está muerto.
+    UFUNCTION(BlueprintCallable, Category = "Jugador|Reaparicion")
+		void Reaparecer(const FTransform& TransformReaparicion);
+
 protected:
 	virtual void BeginPlay() override;
 
