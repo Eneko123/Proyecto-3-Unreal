@@ -548,3 +548,36 @@ bool UJugadorComponent::LanzarPocion()
 	OnPocionLanzada.Broadcast(Destino);
 	return true;
 }
+
+void UJugadorComponent::Reaparecer(const FTransform& TransformReaparicion)
+{
+	ACharacter* Personaje = GetPersonaje();
+	if (!Personaje || !EstaVivo())
+	{
+		return;
+	}
+
+	// Si caía a mitad de dash, lo corta: restaura la gravedad y avisa a la animación (OnFinDash)
+	TerminarDash();
+	ReiniciarCombo();
+	bDashAereoUsado = false;
+
+	// Teletransporte sin barrido y manteniendo solo la orientación horizontal
+	const FRotator Rotacion(0.f, TransformReaparicion.Rotator().Yaw, 0.f);
+	Personaje->SetActorLocationAndRotation(TransformReaparicion.GetLocation(), Rotacion, false, nullptr, ETeleportType::TeleportPhysics);
+
+	// Sin esto conservaría la velocidad de caída y se hundiría al reaparecer
+	if (UCharacterMovementComponent* Movimiento = Personaje->GetCharacterMovement())
+	{
+		Movimiento->StopMovementImmediately();
+	}
+
+	// Recoloca la cámara detrás del personaje, conservando la inclinación actual
+	if (AController* Controlador = Personaje->GetController())
+	{
+		const FRotator Actual = Controlador->GetControlRotation();
+		Controlador->SetControlRotation(FRotator(Actual.Pitch, Rotacion.Yaw, 0.f));
+	}
+
+	UE_LOG(LogTemp, Log, TEXT("El jugador reaparece en %s"), *TransformReaparicion.GetLocation().ToString());
+}
