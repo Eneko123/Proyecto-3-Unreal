@@ -62,6 +62,9 @@ void UJugadorComponent::BeginPlay()
 	bPuedeDash = true;
 	bDashAereoUsado = false;
 
+	VidaMaximaBase = VidaMaxima;
+	DanioBase = Danio;
+
 	if (AActor* Propietario = GetOwner())
 	{
 		// El daño aplicado al jugador (ApplyDamage, por ejemplo desde el enemigo) llega aquí
@@ -543,7 +546,9 @@ bool UJugadorComponent::LanzarPocion()
 		return false;
 	}
 
+	Pocion->RadioExplosion += BonusRadioExplosion;
 	Pocion->Lanzar(Destino, Propietario, ClaseEnemigo);
+	Pocion->RadioHumo += BonusRadioExplosion;
 	TiempoUltimaPocion = Ahora;
 	OnPocionLanzada.Broadcast(Destino);
 	return true;
@@ -580,4 +585,19 @@ void UJugadorComponent::Reaparecer(const FTransform& TransformReaparicion)
 	}
 
 	UE_LOG(LogTemp, Log, TEXT("El jugador reaparece en %s"), *TransformReaparicion.GetLocation().ToString());
+}
+
+void UJugadorComponent::ApplyUpgrades(int32 BonusVida, int32 BonusDanio, float BonusRadio)
+{
+	const int32 MaximaAnterior = VidaMaxima;
+
+	VidaMaxima = VidaMaximaBase + BonusVida;
+	Danio = DanioBase + BonusDanio;
+	BonusRadioExplosion = BonusRadio;
+
+	// La vida actual sube lo mismo que la máxima
+	if (EstaVivo())
+	{
+		Vida = FMath::Clamp(Vida + (VidaMaxima - MaximaAnterior), 1, VidaMaxima);
+	}
 }
