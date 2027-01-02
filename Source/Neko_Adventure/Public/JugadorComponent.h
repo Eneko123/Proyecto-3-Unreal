@@ -256,6 +256,9 @@ public:
     UFUNCTION(BlueprintCallable, Category = "Jugador|Reaparicion")
 		void Reaparecer(const FTransform& TransformReaparicion);
 
+	UFUNCTION(BlueprintCallable, Category = "Jugador|Mejoras")
+		void ApplyUpgrades(int32 BonusVida, int32 BonusDanio, float BonusRadio);
+
 protected:
 	virtual void BeginPlay() override;
 
@@ -291,4 +294,8 @@ private:
 
 	AActor* BuscarEnemigoCercano() const; 
 	float TiempoUltimaPocion = -1000.f;   
+
+	int32 VidaMaximaBase = 0;
+	int32 DanioBase = 0;
+	float BonusRadioExplosion = 0.f;
 };
